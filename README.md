@@ -1,20 +1,51 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Fancoil Flow Calculator 🌬️
 
-# Run and deploy your AI Studio app
+Uma ferramenta técnica avançada para engenheiros de HVAC e técnicos de balanceamento de ar, projetada para calcular a vazão de ar em Fancoils e Unidades de Tratamento de Ar (UTAs) de forma rápida e precisa.
 
-This contains everything you need to run your app locally.
+## 🚀 Recursos Principais
 
-View your app in AI Studio: https://ai.studio/apps/928b1d21-6667-4c37-8d7e-e019799fa7b9
+- **Cálculo Técnico de Vazão**: Baseado na velocidade média e área da serpentina.
+- **Análise por IA (Gemini)**: Tire uma foto da sua folha de medição ou da serpentina e a IA extrai automaticamente as dimensões e os pontos de velocidade.
+- **Modo Offline (PWA)**: Funciona sem internet em casas de máquinas e subsolos. Pode ser instalado como um app nativo no Android, iOS e Desktop.
+- **Histórico Local**: Salva suas últimas 10 medições automaticamente no dispositivo.
+- **Relatórios Rápidos**: Gere um resumo em texto e copie para o WhatsApp ou E-mail com um clique.
+- **Interface Responsiva**: Design otimizado para uso em campo com uma mão.
 
-## Run Locally
+## 🛠️ Tecnologias Utilizadas
 
-**Prerequisites:**  Node.js
+- **React 18** + **TypeScript**
+- **Vite** (Build System)
+- **Tailwind CSS** (Styling)
+- **Lucide React** (Icons)
+- **Framer Motion** (Animations)
+- **Google Gemini API** (IA Vision)
+- **Vite PWA Plugin** (Service Workers & Manifest)
 
+## 📦 Como Instalar (Desenvolvimento)
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. Clone o repositório:
+   ```bash
+   git clone https://github.com/seu-usuario/fancoil-flow.git
+   ```
+2. Instale as dependências:
+   ```bash
+   npm install
+   ```
+3. Configure sua chave da API do Gemini no arquivo `.env`:
+   ```env
+   VITE_GEMINI_API_KEY=sua_chave_aqui
+   ```
+4. Inicie o servidor de desenvolvimento:
+   ```bash
+   npm run dev
+   ```
+
+## 📱 Instalação como App (PWA)
+
+Este app é um **Progressive Web App**. Para instalar:
+- **Android**: Abra no Chrome e clique em "Instalar Aplicativo".
+- **iOS**: Abra no Safari, toque em "Compartilhar" e "Adicionar à Tela de Início".
+- **Desktop**: Clique no ícone de instalação na barra de endereços do Chrome/Edge.
+
+---
+Desenvolvido por Marciano Matias - HVAC Engineering.
