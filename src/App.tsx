@@ -3,83 +3,50 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
-  Calculator, 
   Grid3X3, 
   Maximize2, 
   Wind, 
   Trash2, 
   Plus, 
-  Camera, 
   FileText,
-  ArrowRight,
   Info,
-  Loader2,
   CheckCircle2,
-  AlertCircle,
   Download,
   Share2,
-  WifiOff,
   Copy,
   RotateCcw,
-  Save
+  Save,
+  FileSpreadsheet,
+  FileJson,
+  FileDown,
+  Tag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { GoogleGenAI, Type } from "@google/genai";
+import { jsPDF } from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
-// --- Types ---
-
-interface VelocityPoint {
-  id: string;
-  value: string;
-}
-
-interface CalculationResults {
-  averageVelocity: number;
-  area: number;
-  flowM3s: number;
-  flowM3h: number;
-}
-
-interface SavedCalculation {
-  id: string;
-  name: string;
-  timestamp: number;
-  width: string;
-  height: string;
-  velocities: VelocityPoint[];
-  results: CalculationResults;
-}
-
-// --- Constants ---
-
-const INITIAL_VELOCITIES = [
-  { id: '1', value: '4.1' },
-  { id: '2', value: '3.8' },
-  { id: '3', value: '4.0' },
-  { id: '4', value: '4.0' },
-  { id: '5', value: '4.0' },
-  { id: '6', value: '4.5' },
-  { id: '7', value: '4.0' },
-  { id: '8', value: '5.0' },
-];
+import { VelocityPoint, CalculationResults, SavedCalculation } from './types';
+import { INITIAL_VELOCITIES } from './constants';
+import { Toast } from './components/Toast';
+import { InstallGuideModal } from './components/InstallGuideModal';
 
 // --- Components ---
 
 export default function App() {
   const [width, setWidth] = useState<string>('177');
   const [height, setHeight] = useState<string>('74');
+  const [equipmentTag, setEquipmentTag] = useState<string>('');
   const [velocities, setVelocities] = useState<VelocityPoint[]>(INITIAL_VELOCITIES);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [savedCalculations, setSavedCalculations] = useState<SavedCalculation[]>([]);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'info' } | null>(null);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   // --- Toast Helper ---
   const showToast = (message: string, type: 'success' | 'info' = 'success') => {
@@ -104,18 +71,6 @@ export default function App() {
 
     window.addEventListener('appinstalled', handleAppInstalled);
     return () => window.removeEventListener('appinstalled', handleAppInstalled);
-  }, []);
-
-  // --- Offline Detection ---
-  React.useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
   }, []);
 
   // --- PWA Install Logic ---
@@ -221,8 +176,8 @@ export default function App() {
     if (window.confirm('Deseja limpar todos os dados da medição atual?')) {
       setWidth('');
       setHeight('');
+      setEquipmentTag('');
       setVelocities([]);
-      setError(null);
     }
   };
 
@@ -230,6 +185,7 @@ export default function App() {
     const text = `
 Fancoil Flow Report
 -------------------
+Tag: ${equipmentTag || 'N/A'}
 Dimensões: ${width} x ${height} cm
 Área: ${results.area.toFixed(3)} m²
 Velocidade Média: ${results.averageVelocity.toFixed(2)} m/s
@@ -244,88 +200,90 @@ Gerado por Fancoil Flow App
     setTimeout(() => setCopySuccess(false), 2000);
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const exportData = (format: 'pdf' | 'xlsx' | 'csv') => {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `fancoil-report-${timestamp}`;
 
-    setIsAnalyzing(true);
-    setError(null);
+    const data = [
+      ['Fancoil Flow Report', ''],
+      ['Data', new Date().toLocaleString()],
+      ['Equipamento (Tag)', equipmentTag || 'N/A'],
+      ['', ''],
+      ['Dimensões', ''],
+      ['Largura', `${width} cm`],
+      ['Altura', `${height} cm`],
+      ['Área', `${results.area.toFixed(3)} m²`],
+      ['', ''],
+      ['Resultados', ''],
+      ['Velocidade Média', `${results.averageVelocity.toFixed(2)} m/s`],
+      ['Vazão (s)', `${results.flowM3s.toFixed(2)} m³/s`],
+      ['Vazão Total', `${results.flowM3h.toFixed(0)} m³/h`],
+      ['', ''],
+      ['Pontos de Velocidade', ''],
+      ...velocities.map((v, i) => [`Ponto ${i + 1}`, `${v.value} m/s`])
+    ];
 
-    try {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64Data = (reader.result as string).split(',')[1];
-        await analyzeImage(base64Data, file.type);
-      };
-      reader.readAsDataURL(file);
-    } catch (err) {
-      setError('Erro ao processar imagem. Tente novamente.');
-      setIsAnalyzing(false);
-    }
-  };
+    if (format === 'pdf') {
+      const doc = new jsPDF();
+      doc.setFontSize(20);
+      doc.text('Fancoil Flow Report', 14, 22);
+      doc.setFontSize(11);
+      doc.setTextColor(100);
+      doc.text(`Equipamento: ${equipmentTag || 'N/A'}`, 14, 30);
+      doc.text(`Gerado em: ${new Date().toLocaleString()}`, 14, 36);
 
-  const analyzeImage = async (base64Data: string, mimeType: string) => {
-    try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: [
-          {
-            parts: [
-              {
-                inlineData: {
-                  data: base64Data,
-                  mimeType: mimeType,
-                },
-              },
-              {
-                text: "Analise esta imagem de um cálculo de vazão de Fancoil. Extraia a largura (C) e altura (A) em centímetros (cm), e todos os pontos de velocidade (m/s) medidos. Retorne apenas um JSON com as chaves 'width', 'height' e 'velocities' (um array de números). Se não encontrar, use null.",
-              },
-            ],
-          },
+      (doc as any).autoTable({
+        startY: 44,
+        head: [['Parâmetro', 'Valor']],
+        body: [
+          ['Equipamento (Tag)', equipmentTag || 'N/A'],
+          ['Largura', `${width} cm`],
+          ['Altura', `${height} cm`],
+          ['Área', `${results.area.toFixed(3)} m²`],
+          ['Velocidade Média', `${results.averageVelocity.toFixed(2)} m/s`],
+          ['Vazão Total', `${results.flowM3h.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} m³/h`],
         ],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              width: { type: Type.NUMBER },
-              height: { type: Type.NUMBER },
-              velocities: {
-                type: Type.ARRAY,
-                items: { type: Type.NUMBER }
-              }
-            },
-            required: ["width", "height", "velocities"]
-          }
-        }
+        theme: 'striped',
+        headStyles: { fillStyle: '#141414' }
       });
 
-      const data = JSON.parse(response.text || '{}');
+      doc.text('Pontos de Velocidade:', 14, (doc as any).lastAutoTable.finalY + 10);
       
-      if (data.width) setWidth(data.width.toString());
-      if (data.height) setHeight(data.height.toString());
-      if (data.velocities && Array.isArray(data.velocities)) {
-        setVelocities(data.velocities.map((v: number) => ({
-          id: Math.random().toString(36).substr(2, 9),
-          value: v.toString()
-        })));
+      (doc as any).autoTable({
+        startY: (doc as any).lastAutoTable.finalY + 15,
+        head: [['Ponto', 'Velocidade (m/s)']],
+        body: velocities.map((v, i) => [i + 1, v.value]),
+        theme: 'grid',
+        headStyles: { fillStyle: '#141414' }
+      });
+
+      doc.save(`${filename}.pdf`);
+    } else {
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Report");
+      
+      if (format === 'xlsx') {
+        XLSX.writeFile(wb, `${filename}.xlsx`);
+      } else {
+        XLSX.writeFile(wb, `${filename}.csv`, { bookType: 'csv' });
       }
-    } catch (err) {
-      console.error(err);
-      setError('Não foi possível extrair dados da imagem. Verifique se a foto está legível.');
-    } finally {
-      setIsAnalyzing(false);
     }
+    
+    setShowExportMenu(false);
+    showToast(`Exportado como ${format.toUpperCase()}`);
   };
 
   const saveCalculation = () => {
     const newSave: SavedCalculation = {
       id: Math.random().toString(36).substr(2, 9),
-      name: `Medição ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      name: equipmentTag 
+        ? `${equipmentTag} - ${new Date().toLocaleDateString()}` 
+        : `Medição ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       timestamp: Date.now(),
       width,
       height,
+      equipmentTag,
       velocities,
       results
     };
@@ -339,6 +297,7 @@ Gerado por Fancoil Flow App
   const loadCalculation = (save: SavedCalculation) => {
     setWidth(save.width);
     setHeight(save.height);
+    setEquipmentTag(save.equipmentTag || '');
     setVelocities(save.velocities);
     showToast('Medição carregada', 'info');
   };
@@ -403,41 +362,34 @@ Gerado por Fancoil Flow App
               <span className="hidden md:inline text-xs font-mono uppercase opacity-50">Ajuda</span>
             </button>
           </div>
-
-          <label className={`cursor-pointer group shrink-0 ${isOffline ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
-            <input 
-              type="file" 
-              className="hidden" 
-              accept="image/*" 
-              onChange={handleImageUpload}
-              disabled={isAnalyzing || isOffline}
-            />
-            <div className="flex items-center gap-2 bg-[#141414] text-white px-3 sm:px-4 py-2 rounded-full hover:bg-opacity-90 transition-all active:scale-95 disabled:opacity-50">
-              {isAnalyzing ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isOffline ? (
-                <WifiOff className="w-4 h-4" />
-              ) : (
-                <Camera className="w-4 h-4" />
-              )}
-              <span className="text-xs sm:text-sm font-medium whitespace-nowrap">
-                {isAnalyzing ? 'Analisando...' : isOffline ? 'Offline' : (
-                  <>
-                    <span className="hidden xs:inline">Analisar Foto</span>
-                    <span className="xs:hidden">Foto</span>
-                  </>
-                )}
-              </span>
-            </div>
-          </label>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
         
         {/* Left Column: Inputs */}
-        <div className="lg:col-span-7 space-y-8">
+        <div className="lg:col-span-7 space-y-6 sm:space-y-8">
           
+          {/* Equipment Tag Section */}
+          <section className="bg-white border border-[#141414] rounded-2xl overflow-hidden shadow-[4px_4px_0px_0px_rgba(20,20,20,1)]">
+            <div className="bg-[#141414] text-white p-4 flex items-center gap-2">
+              <Tag className="w-4 h-4" />
+              <h2 className="text-xs font-mono uppercase tracking-widest">Identificação do Equipamento</h2>
+            </div>
+            <div className="p-4 sm:p-6">
+              <div className="space-y-2">
+                <label className="text-[9px] sm:text-[10px] font-mono uppercase opacity-50">Tag / Nome do Equipamento</label>
+                <input 
+                  type="text" 
+                  value={equipmentTag}
+                  onChange={(e) => setEquipmentTag(e.target.value)}
+                  className="w-full bg-[#f5f5f5] border-b-2 border-[#141414] p-2 sm:p-3 text-lg sm:text-xl font-mono focus:outline-none focus:bg-white transition-colors"
+                  placeholder="Ex: AHU-01, FANCOIL-05..."
+                />
+              </div>
+            </div>
+          </section>
+
           {/* Dimensions Section */}
           <section className="bg-white border border-[#141414] rounded-2xl overflow-hidden shadow-[4px_4px_0px_0px_rgba(20,20,20,1)]">
             <div className="bg-[#141414] text-white p-4 flex items-center gap-2">
@@ -538,31 +490,6 @@ Gerado por Fancoil Flow App
               )}
             </div>
           </section>
-
-          {isOffline && (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-amber-50 border border-amber-200 p-4 rounded-xl flex items-start gap-3"
-            >
-              <WifiOff className="w-5 h-5 text-amber-500 shrink-0" />
-              <div>
-                <p className="text-sm font-bold text-amber-800">Modo Offline Ativo</p>
-                <p className="text-xs text-amber-700">Você pode calcular e salvar medições normalmente, mas a análise de fotos por IA requer internet.</p>
-              </div>
-            </motion.div>
-          )}
-
-          {error && (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-start gap-3"
-            >
-              <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
-              <p className="text-sm text-red-700">{error}</p>
-            </motion.div>
-          )}
         </div>
 
         {/* Right Column: Results */}
@@ -620,6 +547,56 @@ Gerado por Fancoil Flow App
                         )}
                       </AnimatePresence>
                     </button>
+                    <div className="relative">
+                      <button 
+                        onClick={() => setShowExportMenu(!showExportMenu)}
+                        className="bg-white/10 hover:bg-white/20 p-2 sm:p-3 rounded-2xl transition-all active:scale-95 flex items-center justify-center"
+                        title="Exportar Dados"
+                      >
+                        <FileDown className="w-5 h-5" />
+                      </button>
+                      
+                      <AnimatePresence>
+                        {showExportMenu && (
+                          <>
+                            <div 
+                              className="fixed inset-0 z-30" 
+                              onClick={() => setShowExportMenu(false)} 
+                            />
+                            <motion.div
+                              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                              className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-2xl border border-[#141414]/10 overflow-hidden z-40"
+                            >
+                              <div className="p-2 space-y-1">
+                                <button
+                                  onClick={() => exportData('pdf')}
+                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[#141414] hover:bg-[#f5f5f5] rounded-xl transition-colors"
+                                >
+                                  <FileText className="w-4 h-4 text-red-500" />
+                                  <span>PDF Document</span>
+                                </button>
+                                <button
+                                  onClick={() => exportData('xlsx')}
+                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[#141414] hover:bg-[#f5f5f5] rounded-xl transition-colors"
+                                >
+                                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                                  <span>Excel Sheet</span>
+                                </button>
+                                <button
+                                  onClick={() => exportData('csv')}
+                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[#141414] hover:bg-[#f5f5f5] rounded-xl transition-colors"
+                                >
+                                  <FileJson className="w-4 h-4 text-blue-500" />
+                                  <span>CSV Data</span>
+                                </button>
+                              </div>
+                            </motion.div>
+                          </>
+                        )}
+                      </AnimatePresence>
+                    </div>
                   </div>
                 </div>
 
@@ -742,112 +719,15 @@ Gerado por Fancoil Flow App
         </div>
       </footer>
 
-      {/* Installation Guide Modal */}
-      <AnimatePresence>
-        {showInstallGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#141414]/80 backdrop-blur-sm">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#141414]"
-            >
-              <div className="bg-[#141414] p-6 text-white flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <Download className="w-5 h-5 text-emerald-400" />
-                  <h2 className="text-lg font-bold uppercase tracking-tight">Instalador Híbrido</h2>
-                </div>
-                <button 
-                  onClick={() => setShowInstallGuide(false)}
-                  className="p-2 hover:bg-white/10 rounded-full transition-colors"
-                >
-                  <Plus className="w-5 h-5 rotate-45" />
-                </button>
-              </div>
-              
-              <div className="p-8 space-y-6">
-                <p className="text-sm text-[#141414]/70 leading-relaxed">
-                  Este aplicativo utiliza tecnologia <strong>PWA (Progressive Web App)</strong>, permitindo uma instalação híbrida que funciona como um app nativo em qualquer plataforma sem precisar de lojas oficiais.
-                </p>
+      <InstallGuideModal 
+        show={showInstallGuide}
+        onClose={() => setShowInstallGuide(false)}
+        deferredPrompt={deferredPrompt}
+        onInstall={handleInstall}
+        onShare={handleShare}
+      />
 
-                <div className="space-y-4">
-                  <div className="flex gap-4 items-start">
-                    <div className="bg-[#f5f5f5] p-3 rounded-2xl">
-                      <div className="w-6 h-6 flex items-center justify-center font-bold text-[#141414]">1</div>
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm">Android / Chrome</h4>
-                      <p className="text-xs opacity-60">Clique no botão "Instalar Aplicativo Agora" abaixo ou, se não aparecer, toque nos <strong>três pontos (⋮)</strong> do Chrome e selecione <strong>"Instalar aplicativo"</strong>.</p>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-4 items-start">
-                    <div className="bg-[#f5f5f5] p-3 rounded-2xl">
-                      <div className="w-6 h-6 flex items-center justify-center font-bold text-[#141414]">2</div>
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm">iPhone (iOS) / Safari</h4>
-                      <p className="text-xs opacity-60">Toque no ícone de "Compartilhar" (quadrado com seta) e selecione "Adicionar à Tela de Início".</p>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-4 items-start">
-                    <div className="bg-[#f5f5f5] p-3 rounded-2xl">
-                      <div className="w-6 h-6 flex items-center justify-center font-bold text-[#141414]">3</div>
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm">Windows / macOS / Linux</h4>
-                      <p className="text-xs opacity-60">Clique no ícone de instalação na barra de endereços. <strong>Nota para Linux:</strong> Se aparecer erro de "Flatpak write access", é necessário dar permissão de escrita nas pastas de ícones do sistema via Flatseal ou terminal.</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-[#141414]/5 space-y-3">
-                  {deferredPrompt && (
-                    <button 
-                      onClick={handleInstall}
-                      className="w-full bg-emerald-600 text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-emerald-700 transition-all active:scale-95"
-                    >
-                      <Download className="w-5 h-5" />
-                      Instalar Aplicativo Agora
-                    </button>
-                  )}
-                  <button 
-                    onClick={handleShare}
-                    className="w-full bg-[#141414] text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-opacity-90 transition-all active:scale-95"
-                  >
-                    <Share2 className="w-5 h-5" />
-                    Compartilhar Link do Instalador
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, x: '-50%' }}
-            animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 20, x: '-50%' }}
-            className={`fixed bottom-8 left-1/2 z-[100] px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border ${
-              toast.type === 'success' 
-                ? 'bg-emerald-600 border-emerald-500 text-white' 
-                : 'bg-[#141414] border-white/10 text-white'
-            }`}
-          >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4" />
-            ) : (
-              <Info className="w-4 h-4" />
-            )}
-            <span className="text-sm font-bold tracking-tight">{toast.message}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toast toast={toast} />
     </div>
   );
 }

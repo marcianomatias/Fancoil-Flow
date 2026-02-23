@@ -1,7 +1,5 @@
 {
   "name": "Fancoil Flow Calculator",
-  "description": "Calculadora técnica de vazão de ar para Fancoils e unidades de tratamento de ar, com suporte a análise de imagens por IA.",
-  "requestFramePermissions": [
-    "camera"
-  ]
+  "description": "Calculadora técnica de vazão de ar para Fancoils e unidades de tratamento de ar.",
+  "requestFramePermissions": []
 }
