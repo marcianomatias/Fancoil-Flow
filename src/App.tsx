@@ -24,14 +24,14 @@ import {
   Tag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import { pdf } from '@react-pdf/renderer';
 import * as XLSX from 'xlsx';
 
 import { VelocityPoint, CalculationResults, SavedCalculation } from './types';
 import { INITIAL_VELOCITIES } from './constants';
 import { Toast } from './components/Toast';
 import { InstallGuideModal } from './components/InstallGuideModal';
+import { ReportPDF } from './components/ReportPDF';
 
 // --- Components ---
 
@@ -200,65 +200,53 @@ Gerado por Fancoil Flow App
     setTimeout(() => setCopySuccess(false), 2000);
   };
 
-  const exportData = (format: 'pdf' | 'xlsx' | 'csv') => {
+  const exportData = async (format: 'pdf' | 'xlsx' | 'csv') => {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const filename = `fancoil-report-${timestamp}`;
 
-    const data = [
-      ['Fancoil Flow Report', ''],
-      ['Data', new Date().toLocaleString()],
-      ['Equipamento (Tag)', equipmentTag || 'N/A'],
-      ['', ''],
-      ['Dimensões', ''],
-      ['Largura', `${width} cm`],
-      ['Altura', `${height} cm`],
-      ['Área', `${results.area.toFixed(3)} m²`],
-      ['', ''],
-      ['Resultados', ''],
-      ['Velocidade Média', `${results.averageVelocity.toFixed(2)} m/s`],
-      ['Vazão (s)', `${results.flowM3s.toFixed(2)} m³/s`],
-      ['Vazão Total', `${results.flowM3h.toFixed(0)} m³/h`],
-      ['', ''],
-      ['Pontos de Velocidade', ''],
-      ...velocities.map((v, i) => [`Ponto ${i + 1}`, `${v.value} m/s`])
-    ];
-
     if (format === 'pdf') {
-      const doc = new jsPDF();
-      doc.setFontSize(20);
-      doc.text('Fancoil Flow Report', 14, 22);
-      doc.setFontSize(11);
-      doc.setTextColor(100);
-      doc.text(`Equipamento: ${equipmentTag || 'N/A'}`, 14, 30);
-      doc.text(`Gerado em: ${new Date().toLocaleString()}`, 14, 36);
-
-      (doc as any).autoTable({
-        startY: 44,
-        head: [['Parâmetro', 'Valor']],
-        body: [
-          ['Equipamento (Tag)', equipmentTag || 'N/A'],
-          ['Largura', `${width} cm`],
-          ['Altura', `${height} cm`],
-          ['Área', `${results.area.toFixed(3)} m²`],
-          ['Velocidade Média', `${results.averageVelocity.toFixed(2)} m/s`],
-          ['Vazão Total', `${results.flowM3h.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} m³/h`],
-        ],
-        theme: 'striped',
-        headStyles: { fillStyle: '#141414' }
-      });
-
-      doc.text('Pontos de Velocidade:', 14, (doc as any).lastAutoTable.finalY + 10);
-      
-      (doc as any).autoTable({
-        startY: (doc as any).lastAutoTable.finalY + 15,
-        head: [['Ponto', 'Velocidade (m/s)']],
-        body: velocities.map((v, i) => [i + 1, v.value]),
-        theme: 'grid',
-        headStyles: { fillStyle: '#141414' }
-      });
-
-      doc.save(`${filename}.pdf`);
+      try {
+        const blob = await pdf(
+          <ReportPDF 
+            equipmentTag={equipmentTag}
+            width={width}
+            height={height}
+            results={results}
+            velocities={velocities}
+          />
+        ).toBlob();
+        
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${filename}.pdf`;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Error generating PDF:', err);
+        showToast('Erro ao gerar PDF', 'info');
+        return;
+      }
     } else {
+      const data = [
+        ['Fancoil Flow Report', ''],
+        ['Data', new Date().toLocaleString()],
+        ['Equipamento (Tag)', equipmentTag || 'N/A'],
+        ['', ''],
+        ['Dimensões', ''],
+        ['Largura', `${width} cm`],
+        ['Altura', `${height} cm`],
+        ['Área', `${results.area.toFixed(3)} m²`],
+        ['', ''],
+        ['Resultados', ''],
+        ['Velocidade Média', `${results.averageVelocity.toFixed(2)} m/s`],
+        ['Vazão (s)', `${results.flowM3s.toFixed(2)} m³/s`],
+        ['Vazão Total', `${results.flowM3h.toFixed(0)} m³/h`],
+        ['', ''],
+        ['Pontos de Velocidade', ''],
+        ...velocities.map((v, i) => [`Ponto ${i + 1}`, `${v.value} m/s`])
+      ];
+
       const ws = XLSX.utils.aoa_to_sheet(data);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Report");

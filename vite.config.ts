@@ -13,6 +13,9 @@ export default defineConfig(({mode}) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+        workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB
+        },
         manifest: {
           name: 'Fancoil Flow Calculator',
           short_name: 'FancoilFlow',
@@ -26,27 +29,15 @@ export default defineConfig(({mode}) => {
           categories: ['productivity', 'utilities', 'education'],
           icons: [
             {
-              src: 'https://picsum.photos/192/192?random=1',
-              sizes: '192x192',
-              type: 'image/png',
+              src: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiI+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMDAiIGZpbGw9IiMxNDE0MTQiLz48cGF0aCBkPSJNMTgwIDE1MGE0MCA0MCAwIDEgMSAzMCA3MEg4MG00MCAyMDBhNDAgNDAgMCAxIDAgMzAtNzBIODBtNjAtNzBhNDAgNDAgMCAxIDEgMzAgNzBIODAiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+',
+              sizes: '512x512',
+              type: 'image/svg+xml',
               purpose: 'any'
             },
             {
-              src: 'https://picsum.photos/192/192?random=2',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'maskable'
-            },
-            {
-              src: 'https://picsum.photos/512/512?random=3',
+              src: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiI+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMDAiIGZpbGw9IiMxNDE0MTQiLz48cGF0aCBkPSJNMTgwIDE1MGE0MCA0MCAwIDEgMSAzMCA3MEg4MG00MCAyMDBhNDAgNDAgMCAxIDAgMzAtNzBIODBtNjAtNzBhNDAgNDAgMCAxIDEgMzAgNzBIODAiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+',
               sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any'
-            },
-            {
-              src: 'https://picsum.photos/512/512?random=4',
-              sizes: '512x512',
-              type: 'image/png',
+              type: 'image/svg+xml',
               purpose: 'maskable'
             }
           ]
